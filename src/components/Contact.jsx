@@ -1,55 +1,69 @@
-import { motion } from 'framer-motion'
-import { ArrowUpRight } from 'lucide-react'
+import { useEffect, useState } from 'react'
+import { Check, Copy } from 'lucide-react'
 import { GithubIcon, LinkedinIcon, ScholarIcon, XIcon } from './BrandIcons'
-import { Section, Reveal } from './Section'
+import { Glass } from './Section'
 import { profile } from '../data'
 
 const socials = [
+  { label: 'Google Scholar', url: profile.socials.scholar, Icon: ScholarIcon },
   { label: 'GitHub', url: profile.socials.github, Icon: GithubIcon },
-  { label: 'Scholar', url: profile.socials.scholar, Icon: ScholarIcon },
   { label: 'LinkedIn', url: profile.socials.linkedin, Icon: LinkedinIcon },
   { label: 'X', url: profile.socials.x, Icon: XIcon },
 ]
 
 export default function Contact() {
+  const [copied, setCopied] = useState(false)
+  useEffect(() => {
+    if (!copied) return
+    const t = setTimeout(() => setCopied(false), 1600)
+    return () => clearTimeout(t)
+  }, [copied])
+
   return (
-    <Section id="contact" title="Contact">
-      <Reveal>
-        <p className="max-w-prose text-[15.5px] leading-[1.75] text-ink-soft">
-          Open to research collaborations and conversations about reasoning,
-          evaluation, and where language models quietly fail. The fastest way to
-          reach me is email.
+    <section id="contact" className="scroll-mt-28 pt-24 sm:pt-32">
+      <Glass
+        className="overflow-hidden p-8 sm:p-12"
+      >
+        <h2 className="font-display text-[clamp(38px,6vw,76px)] font-[750] leading-[0.92] tracking-[-0.04em] text-ink">
+          Get in touch
+        </h2>
+        <p className="mt-5 max-w-[56ch] text-[17px] leading-[1.65] text-ink-soft">
+          I’m open to research collaborations and to conversations about reasoning, interpretability,
+          evaluation, and the places where language models quietly fail. Email is the fastest way to reach me.
         </p>
 
-        <div className="mt-6 flex flex-wrap items-center gap-3">
-          <motion.a
+        <div className="mt-8 flex flex-wrap items-center gap-3">
+          <a
             href={`mailto:${profile.email}`}
-            whileHover={{ y: -1 }}
-            whileTap={{ y: 0 }}
-            className="group inline-flex items-center gap-2 rounded-full border border-line bg-panel px-5 py-2.5 font-mono text-[13px] text-ink transition-colors hover:border-lilac hover:bg-lilac-soft"
+            className="font-display text-[clamp(22px,3.2vw,34px)] font-[650] tracking-[-0.02em] text-ink underline decoration-lilac/50 decoration-2 underline-offset-[0.2em] transition-colors hover:decoration-lilac"
           >
             {profile.email}
-            <ArrowUpRight size={14} className="transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
-          </motion.a>
-          <span className="font-mono text-[12.5px] text-faint">{profile.altEmail}</span>
+          </a>
+          <button
+            onClick={() => navigator.clipboard?.writeText(profile.email).then(() => setCopied(true))}
+            className="inline-flex items-center gap-1.5 rounded-full border border-line-strong bg-panel px-3.5 py-1.5 text-[13.5px] text-ink-soft transition-colors hover:border-lilac hover:text-ink"
+          >
+            {copied ? <Check size={14} className="text-mint" /> : <Copy size={14} />}
+            {copied ? 'Copied' : 'Copy address'}
+          </button>
         </div>
+        <p className="meta mt-3">Also at {profile.altEmail}</p>
 
-        <ul className="mt-7 flex flex-wrap items-center gap-x-5 gap-y-2.5">
+        <div className="mt-10 flex flex-wrap gap-2">
           {socials.map(({ label, url, Icon }) => (
-            <li key={label}>
-              <a
-                href={url}
-                target="_blank"
-                rel="noreferrer"
-                className="link inline-flex items-center gap-1.5 text-[13.5px] text-ink-soft hover:text-ink"
-              >
-                <Icon size={14} />
-                {label}
-              </a>
-            </li>
+            <a
+              key={label}
+              href={url}
+              target="_blank"
+              rel="noreferrer"
+              className="inline-flex items-center gap-2 rounded-full border border-line-strong bg-panel px-4 py-2 text-[14px] text-ink-soft transition-colors hover:border-lilac hover:text-ink"
+            >
+              <Icon size={15} />
+              {label}
+            </a>
           ))}
-        </ul>
-      </Reveal>
-    </Section>
+        </div>
+      </Glass>
+    </section>
   )
 }

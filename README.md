@@ -1,16 +1,27 @@
-# React + Vite
+# harshkumar3014.github.io
 
-This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
+Personal research homepage — React + Vite + Tailwind v4 + Framer Motion. Deploys to GitHub Pages on push to `main`.
 
-Currently, two official plugins are available:
+```bash
+npm install
+npm run dev      # local dev server
+npm run build    # production build into dist/
+```
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+## Editing content
 
-## React Compiler
+Everything shown on the page lives in `src/data.js`:
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
+- `profile`: bio, links, "last updated" stamp
+- `papers`: each paper's `areas` drive the filter chips, and `bib` feeds the generated BibTeX
+- `news`, `timeline`, `projects`, `skillGroups`, `awards`
 
-## Expanding the ESLint configuration
+The CV served at `/Harsh_Resume.pdf` is `public/Harsh_Resume.pdf`. Copy the root `Harsh_Resume.pdf` over it whenever the resume changes.
 
-If you are developing a production application, we recommend using TypeScript with type-aware lint rules enabled. Check out the [TS template](https://github.com/vitejs/vite/tree/main/packages/create-vite/template-react-ts) for information on how to integrate TypeScript and [`typescript-eslint`](https://typescript-eslint.io) in your project.
+## Visuals
+
+Each paper and project has a bespoke animated SVG (`src/components/PaperVisual.jsx`, `ProjectVisual.jsx`) keyed by paper `id` / project `title`. They animate only while on screen and freeze on a static frame under `prefers-reduced-motion`.
+
+## Keyboard
+
+`/` or `⌘K` / `Ctrl K` opens the command menu, which can jump to any section or paper, copy the email, open the CV, or toggle the theme.

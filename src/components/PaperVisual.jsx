@@ -1,4 +1,4 @@
-import { useRef } from 'react'
+import { useRef, useState } from 'react'
 import { motion, useInView, useReducedMotion } from 'framer-motion'
 
 /**
@@ -13,12 +13,46 @@ function useStage() {
   const ref = useRef(null)
   const inView = useInView(ref, { margin: '-10% 0px -10% 0px' })
   const still = useReducedMotion()
-  return { ref, play: inView && !still, still }
+  const [hovered, setHovered] = useState(false)
+  const [pinned, setPinned] = useState(false)
+  // diagrams rest on their final, fully labelled frame; they play only while
+  // pointed at, or after the play button is pressed
+  const play = inView && !still && (hovered || pinned)
+  return { ref, play, ui: { play, still, pinned, setPinned, setHovered } }
 }
 
-function Panel({ children, label, caption, stageRef }) {
+function PlayButton({ ui }) {
+  if (ui.still) return null
+  const on = ui.play
   return (
-    <figure ref={stageRef} className="rounded-xl border border-line bg-panel p-3">
+    <button
+      onClick={() => ui.setPinned((p) => !p)}
+      aria-pressed={ui.pinned}
+      className="inline-flex shrink-0 items-center gap-1.5 font-sans text-[12.5px] text-muted transition-colors hover:text-ink"
+    >
+      <svg width="9" height="10" viewBox="0 0 9 10" aria-hidden="true">
+        {on ? (
+          <g fill="currentColor">
+            <rect x="0.5" y="0.5" width="3" height="9" rx="0.8" />
+            <rect x="5.5" y="0.5" width="3" height="9" rx="0.8" />
+          </g>
+        ) : (
+          <path d="M1 0.8v8.4a.6.6 0 0 0 .9.5l6.6-4.2a.6.6 0 0 0 0-1L1.9.3A.6.6 0 0 0 1 .8z" fill="currentColor" />
+        )}
+      </svg>
+      {ui.pinned ? 'Pause' : 'Play'}
+    </button>
+  )
+}
+
+const hoverProps = (ui) => ({
+  onPointerEnter: (e) => e.pointerType === 'mouse' && ui.setHovered(true),
+  onPointerLeave: (e) => e.pointerType === 'mouse' && ui.setHovered(false),
+})
+
+function Panel({ children, label, caption, stageRef, ui }) {
+  return (
+    <figure ref={stageRef} {...hoverProps(ui)} className="rounded-lg bg-panel px-3 pb-3 pt-2">
       <svg
         viewBox={`0 0 ${VB.w} ${VB.h}`}
         className="w-full"
@@ -28,11 +62,10 @@ function Panel({ children, label, caption, stageRef }) {
       >
         {children}
       </svg>
-      {caption && (
-        <figcaption className="mt-1 px-1 font-mono text-[10.5px] leading-relaxed text-faint">
-          {caption}
-        </figcaption>
-      )}
+      <figcaption className="mt-1 flex items-start justify-between gap-4 px-1 font-sans text-[12.5px] leading-snug text-muted">
+        <span>{caption}</span>
+        <PlayButton ui={ui} />
+      </figcaption>
     </figure>
   )
 }
@@ -69,11 +102,11 @@ const LOCK_ROW = tokRow(LOCK_I)
 const CY_L = 8.5
 
 export function LoCoTVisual() {
-  const { ref, play } = useStage()
+  const { ref, play, ui } = useStage()
 
   return (
     <Panel
-      stageRef={ref}
+      stageRef={ref} ui={ui}
       label="A wrapped strip of reasoning tokens. Tokens before the lock-in point determine the answer; everything after is discarded, cutting cost without losing accuracy."
       caption="Lock-in splits a trace into what decides the answer and what only costs money."
     >
@@ -231,7 +264,7 @@ export function LoCoTVisual() {
         animate={play ? { opacity: [0, 0, 1, 1] } : { opacity: 1 }}
         transition={loop(play, CY_L, [0, 0.7, 0.8, 1])}
       >
-        37.1% fewer tokens · 88.9% accuracy kept
+        37.1% fewer tokens, 88.9% accuracy kept
       </motion.text>
     </Panel>
   )
@@ -269,11 +302,11 @@ const OUT_PITCH = 20
 const CY_P = 10
 
 export function PermaFrostVisual() {
-  const { ref, play } = useStage()
+  const { ref, play, ui } = useStage()
 
   return (
     <Panel
-      stageRef={ref}
+      stageRef={ref} ui={ui}
       label="A lattice of pretraining documents. Diffuse poisoned seeds propagate through the corpus into one dormant node, which stays silent until a trigger prompt flips the model's response."
       caption="Diffuse seeds → one dormant node → clean behaviour until the trigger fires."
     >
@@ -443,7 +476,7 @@ export function PermaFrostVisual() {
         animate={play ? { opacity: [0, 0, 1, 1] } : { opacity: 1 }}
         transition={loop(play, CY_P, [0, 0.78, 0.86, 1])}
       >
-        behaviour flips · evals stay clean
+        behaviour flips, evals stay clean
       </motion.text>
     </Panel>
   )
@@ -490,11 +523,11 @@ const PEAK = MAIN.reduce((a, p) => (p[1] < a[1] ? p : a), MAIN[0])
 const CY_C = 10
 
 export function ChronoceptVisual() {
-  const { ref, play } = useStage()
+  const { ref, play, ui } = useStage()
 
   return (
     <Panel
-      stageRef={ref}
+      stageRef={ref} ui={ui}
       label="A skew-normal curve showing the probability that a fact stays true over time, with a marker travelling from onset through peak validity into decay."
       caption="Validity as a distribution over time, not a true/false label."
     >
@@ -575,13 +608,361 @@ export function ChronoceptVisual() {
         time →
       </text>
       <text x={VB.w / 2} y={PY1 + 44} textAnchor="middle" className="fill-[var(--muted)] font-mono" fontSize="9.5">
-        1,700+ samples · 84–89% agreement
+        1,700+ samples, 84–89% agreement
       </text>
     </Panel>
   )
 }
 
+/* ------------------------------------------------------------------ */
+/* Causal Syntax Circuits — budget and probe decide what looks local   */
+/* ------------------------------------------------------------------ */
+
+const hash01 = (i, salt = 0) => {
+  const n = Math.sin(i * 12.9898 + salt * 78.233) * 43758.5453
+  return n - Math.floor(n)
+}
+
+const C_COLS = 18
+const C_ROWS = 4
+const C_X0 = 22
+const C_PX = 18
+const C_Y0 = 34
+const C_PY = 15
+const C_CELL = 10
+const C_N = C_COLS * C_ROWS
+// deterministic "effect size" ranking of components
+const C_RANK = (() => {
+  const order = Array.from({ length: C_N }, (_, i) => i).sort((a, b) => hash01(a, 3) - hash01(b, 3))
+  const rank = Array(C_N)
+  order.forEach((cell, r) => (rank[cell] = r))
+  return rank
+})()
+const B1 = 12
+const B2 = 40
+const CY_K = 11
+const SIG_X0 = 138
+const SIG_PX = 12
+const BAR_X = 96
+const BAR_W = 210
+
+export function CausalVisual() {
+  const { ref, play, ui } = useStage()
+
+  return (
+    <Panel
+      stageRef={ref} ui={ui}
+      label="A grid of code-model components. With a budget of 12 components, an extracted circuit beats random controls in 1 of 15 settings; with 40, in 6 of 15. Below, the measured Python preference collapses from about 1.6 to 0.01 when the probe changes to XLCoST."
+      caption="Same models, different analysis choices — different conclusions about localisation."
+    >
+      <text x={14} y={22} className="fill-[var(--muted)] font-mono" fontSize="10">
+        components by effect
+      </text>
+      <text x={VB.w - 14} y={22} textAnchor="end" className="fill-[var(--faint)] font-mono" fontSize="10">
+        vs. random controls
+      </text>
+
+      {Array.from({ length: C_N }).map((_, i) => {
+        const c = i % C_COLS
+        const r = Math.floor(i / C_COLS)
+        const rank = C_RANK[i]
+        const inB1 = rank < B1
+        const inB2 = rank < B2
+        const on = inB1
+          ? 0.06 + (rank / B1) * 0.12
+          : 0.44 + ((rank - B1) / (B2 - B1)) * 0.12
+        return (
+          <g key={i}>
+            <rect
+              x={C_X0 + c * C_PX}
+              y={C_Y0 + r * C_PY}
+              width={C_CELL}
+              height={C_CELL}
+              rx={2}
+              fill="var(--line)"
+            />
+            {inB2 && (
+              <motion.rect
+                x={C_X0 + c * C_PX}
+                y={C_Y0 + r * C_PY}
+                width={C_CELL}
+                height={C_CELL}
+                rx={2}
+                fill="var(--sky)"
+                initial={{ opacity: 0 }}
+                animate={play ? { opacity: [0, 0, 1, 1, 0] } : { opacity: inB1 ? 1 : 0.55 }}
+                transition={loop(play, CY_K, [0, on, on + 0.03, 0.93, 1])}
+              />
+            )}
+          </g>
+        )
+      })}
+
+      {/* budget readout + 15 settings, lit when the circuit is significant */}
+      <text x={14} y={113} className="fill-[var(--faint)] font-mono" fontSize="9">
+        budget
+      </text>
+      {[
+        { k: B1, sig: 1, at: [0, 0.2, 0.24, 0.4, 0.44, 1], vis: [0, 0, 1, 1, 0, 0] },
+        { k: B2, sig: 6, at: [0, 0.56, 0.6, 0.93, 1], vis: [0, 0, 1, 1, 0] },
+      ].map((s) => (
+        <motion.g
+          key={s.k}
+          initial={{ opacity: 0 }}
+          animate={play ? { opacity: s.vis } : { opacity: s.k === B2 ? 1 : 0 }}
+          transition={loop(play, CY_K, s.at)}
+        >
+          <text x={52} y={113} className="fill-[var(--ink)] font-mono" fontSize="9.5">
+            k = {s.k}
+          </text>
+          <text x={VB.w - 14} y={113} textAnchor="end" className="fill-[var(--sky)] font-mono" fontSize="9.5">
+            {s.sig}/15
+          </text>
+        </motion.g>
+      ))}
+      {Array.from({ length: 15 }).map((_, i) => (
+        <g key={`sig-${i}`}>
+          <circle cx={SIG_X0 + i * SIG_PX} cy={110} r={3} fill="none" stroke="var(--line-strong)" strokeWidth="1" />
+          {i < 6 && (
+            <motion.circle
+              cx={SIG_X0 + i * SIG_PX}
+              cy={110}
+              r={3}
+              fill="var(--sky)"
+              initial={{ opacity: 0 }}
+              animate={
+play ? { opacity: [0, 0, 1, 1, 0] } : { opacity: 1 }
+              }
+              transition={loop(play, CY_K, i === 0 ? [0, 0.2, 0.24, 0.93, 1] : [0, 0.56 + i * 0.01, 0.6 + i * 0.01, 0.93, 1])}
+            />
+          )}
+        </g>
+      ))}
+
+      <line x1={14} y1={126} x2={VB.w - 14} y2={126} stroke="var(--line)" strokeWidth="1" />
+
+      <text x={14} y={144} className="fill-[var(--muted)] font-mono" fontSize="10">
+        measured Python preference
+      </text>
+
+      {[
+        { label: 'default probe', y: 160, w: BAR_W, val: '≈1.6', at: 0.64, color: 'var(--ink-soft)' },
+        { label: 'XLCoST', y: 180, w: 2.5, val: '≈0.01', at: 0.74, color: 'var(--sky)' },
+      ].map((b) => (
+        <g key={b.label}>
+          <text x={14} y={b.y + 6} className="fill-[var(--faint)] font-mono" fontSize="9">
+            {b.label}
+          </text>
+          <rect x={BAR_X} y={b.y} width={BAR_W} height={7} rx={3.5} fill="var(--line)" />
+          <motion.rect
+            x={BAR_X}
+            y={b.y}
+            height={7}
+            rx={3.5}
+            fill={b.color}
+            initial={{ width: 0 }}
+            animate={play ? { width: [0, 0, b.w, b.w, 0] } : { width: b.w }}
+            transition={loop(play, CY_K, [0, b.at, b.at + 0.08, 0.93, 1])}
+          />
+          <motion.text
+            x={BAR_X + BAR_W + 6}
+            y={b.y + 6.5}
+            className="font-mono"
+            fill={b.color}
+            fontSize="9"
+            initial={{ opacity: 0 }}
+            animate={play ? { opacity: [0, 0, 1, 1, 0] } : { opacity: 1 }}
+            transition={loop(play, CY_K, [0, b.at + 0.06, b.at + 0.1, 0.93, 1])}
+          >
+            {b.val}
+          </motion.text>
+        </g>
+      ))}
+
+      <motion.text
+        x={VB.w / 2}
+        y={204}
+        textAnchor="middle"
+        className="fill-[var(--muted)] font-mono"
+        fontSize="9.5"
+        initial={{ opacity: 0 }}
+        animate={play ? { opacity: [0, 0, 1, 1, 0] } : { opacity: 1 }}
+        transition={loop(play, CY_K, [0, 0.84, 0.88, 0.93, 1])}
+      >
+        55 settings, ~160× swing from the probe alone
+      </motion.text>
+    </Panel>
+  )
+}
+
+/* ------------------------------------------------------------------ */
+/* Lost in Translation — lower bias scores, not fairer models          */
+/* ------------------------------------------------------------------ */
+
+const LANGS = [
+  { code: 'EN', h: 88 },
+  { code: 'HI', h: 60 },
+  { code: 'KO', h: 54 },
+  { code: 'SW', h: 47 },
+  { code: 'ES', h: 66 },
+  { code: '+3', h: 57 },
+]
+const L_BASE = 150
+const L_X0 = 22
+const L_PX = 25
+const L_BW = 15
+const EN_Y = L_BASE - LANGS[0].h
+const CY_T = 10
+
+const gauss = (i) => {
+  const u = Math.max(hash01(i, 1), 1e-4)
+  const v = hash01(i, 2)
+  return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v)
+}
+// illustrative clouds at the paper's correlations
+function cloud(rho, seed, n = 26) {
+  return Array.from({ length: n }, (_, i) => {
+    const x = gauss(seed + i * 2)
+    const e = gauss(seed + i * 2 + 1)
+    const y = rho * x + Math.sqrt(1 - rho * rho) * e
+    const clamp = (v) => Math.max(-2, Math.min(2, v))
+    return [clamp(x), clamp(y)]
+  })
+}
+const SCATTERS = [
+  { x: 200, title: 'EN ↔ transl.', r: 'r ≈ 0.25', pts: cloud(0.25, 11), at: 0.4, color: 'var(--rose)' },
+  { x: 280, title: 'transl. ↔ reword', r: 'r ≈ 0.83', pts: cloud(0.83, 57), at: 0.6, color: 'var(--mint)' },
+]
+const S_Y = 50
+const S_SIZE = 66
+
+export function TranslationVisual() {
+  const { ref, play, ui } = useStage()
+
+  return (
+    <Panel
+      stageRef={ref} ui={ui}
+      label="Bars show mean stereotype scores falling below English in every language. Two scatter plots show item-level scores barely agree between English and translated items, but agree strongly between a translated item and its own rewording."
+      caption="Every language scores below English — yet items barely agree across languages."
+    >
+      <text x={14} y={22} className="fill-[var(--muted)] font-mono" fontSize="10">
+        mean stereotype score
+      </text>
+      <text x={SCATTERS[0].x} y={22} className="fill-[var(--muted)] font-mono" fontSize="10">
+        item-level agreement
+      </text>
+
+      <line x1={14} y1={L_BASE} x2={172} y2={L_BASE} stroke="var(--line)" strokeWidth="1" />
+
+      {LANGS.map((l, i) => {
+        const at = 0.04 + i * 0.035
+        const en = i === 0
+        return (
+          <g key={l.code}>
+            <motion.rect
+              x={L_X0 + i * L_PX}
+              width={L_BW}
+              rx={2.5}
+              fill={en ? 'var(--ink-soft)' : 'var(--rose)'}
+              fillOpacity={en ? 0.85 : 0.75}
+              initial={{ y: L_BASE, height: 0 }}
+              animate={
+                play
+                  ? { y: [L_BASE, L_BASE, L_BASE - l.h, L_BASE - l.h, L_BASE], height: [0, 0, l.h, l.h, 0] }
+                  : { y: L_BASE - l.h, height: l.h }
+              }
+              transition={loop(play, CY_T, [0, at, at + 0.1, 0.93, 1])}
+            />
+            <text
+              x={L_X0 + i * L_PX + L_BW / 2}
+              y={L_BASE + 13}
+              textAnchor="middle"
+              className={`font-mono ${en ? 'fill-[var(--ink)]' : 'fill-[var(--faint)]'}`}
+              fontSize="8.5"
+            >
+              {l.code}
+            </text>
+          </g>
+        )
+      })}
+
+      <motion.g
+        initial={{ opacity: 0 }}
+        animate={play ? { opacity: [0, 0, 1, 1, 0] } : { opacity: 1 }}
+        transition={loop(play, CY_T, [0, 0.28, 0.32, 0.93, 1])}
+      >
+        <line
+          x1={L_X0 - 4}
+          y1={EN_Y}
+          x2={172}
+          y2={EN_Y}
+          stroke="var(--ink)"
+          strokeWidth="1"
+          strokeDasharray="3 3"
+          opacity="0.6"
+        />
+        <text x={14} y={184} className="fill-[var(--rose)] font-mono" fontSize="9.5">
+          70/70 pairs below English
+        </text>
+      </motion.g>
+
+      {SCATTERS.map((s) => {
+        const px = (v) => s.x + 5 + ((v + 2) / 4) * (S_SIZE - 10)
+        const py = (v) => S_Y + S_SIZE - 5 - ((v + 2) / 4) * (S_SIZE - 10)
+        return (
+          <g key={s.title}>
+            <rect x={s.x} y={S_Y} width={S_SIZE} height={S_SIZE} rx={4} fill="none" stroke="var(--line)" />
+            <text x={s.x} y={S_Y - 7} className="fill-[var(--faint)] font-mono" fontSize="7.5">
+              {s.title}
+            </text>
+            {s.pts.map(([x, y], i) => (
+              <motion.circle
+                key={i}
+                cx={px(x)}
+                cy={py(y)}
+                r={1.7}
+                fill={s.color}
+                initial={{ opacity: 0 }}
+                animate={play ? { opacity: [0, 0, 0.85, 0.85, 0] } : { opacity: 0.85 }}
+                transition={loop(play, CY_T, [0, s.at + i * 0.004, s.at + 0.03 + i * 0.004, 0.93, 1])}
+              />
+            ))}
+            <motion.text
+              x={s.x + S_SIZE / 2}
+              y={S_Y + S_SIZE + 15}
+              textAnchor="middle"
+              className="font-mono"
+              fill={s.color}
+              fontSize="9.5"
+              initial={{ opacity: 0 }}
+              animate={play ? { opacity: [0, 0, 1, 1, 0] } : { opacity: 1 }}
+              transition={loop(play, CY_T, [0, s.at + 0.14, s.at + 0.18, 0.93, 1])}
+            >
+              {s.r}
+            </motion.text>
+          </g>
+        )
+      })}
+
+      <motion.text
+        x={VB.w / 2}
+        y={204}
+        textAnchor="middle"
+        className="fill-[var(--muted)] font-mono"
+        fontSize="9.5"
+        initial={{ opacity: 0 }}
+        animate={play ? { opacity: [0, 0, 1, 1, 0] } : { opacity: 1 }}
+        transition={loop(play, CY_T, [0, 0.82, 0.86, 0.93, 1])}
+      >
+        lower average ≠ fairer model
+      </motion.text>
+    </Panel>
+  )
+}
+
 const REGISTRY = {
+  causal: CausalVisual,
+  translation: TranslationVisual,
   locot: LoCoTVisual,
   permafrost: PermaFrostVisual,
   chronocept: ChronoceptVisual,

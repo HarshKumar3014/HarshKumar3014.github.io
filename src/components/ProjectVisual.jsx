@@ -1,4 +1,4 @@
-import { useRef } from 'react'
+import { useRef, useState } from 'react'
 import { motion, useInView, useReducedMotion } from 'framer-motion'
 
 /** Small looping diagrams — one per project, showing how the thing works. */
@@ -8,119 +8,218 @@ const H = 62
 
 function useStage() {
   const ref = useRef(null)
-  const inView = useInView(ref, { margin: '-5% 0px -5% 0px' })
+  const inView = useInView(ref, { margin: '-10% 0px -10% 0px' })
   const still = useReducedMotion()
-  return { ref, play: inView && !still }
+  const [hovered, setHovered] = useState(false)
+  const [pinned, setPinned] = useState(false)
+  // diagrams rest on their final, fully labelled frame; they play only while
+  // pointed at, or after the play button is pressed
+  const play = inView && !still && (hovered || pinned)
+  return { ref, play, ui: { play, still, pinned, setPinned, setHovered } }
 }
 
-function Mini({ children, label, stageRef }) {
+function PlayButton({ ui }) {
+  if (ui.still) return null
+  const on = ui.play
   return (
-    <svg
-      ref={stageRef}
-      viewBox={`0 0 ${W} ${H}`}
-      className="w-full"
-      role="img"
-      aria-label={label}
+    <button
+      onClick={() => ui.setPinned((p) => !p)}
+      aria-pressed={ui.pinned}
+      className="inline-flex shrink-0 items-center gap-1.5 font-sans text-[12.5px] text-muted transition-colors hover:text-ink"
     >
-      {children}
-    </svg>
+      <svg width="9" height="10" viewBox="0 0 9 10" aria-hidden="true">
+        {on ? (
+          <g fill="currentColor">
+            <rect x="0.5" y="0.5" width="3" height="9" rx="0.8" />
+            <rect x="5.5" y="0.5" width="3" height="9" rx="0.8" />
+          </g>
+        ) : (
+          <path d="M1 0.8v8.4a.6.6 0 0 0 .9.5l6.6-4.2a.6.6 0 0 0 0-1L1.9.3A.6.6 0 0 0 1 .8z" fill="currentColor" />
+        )}
+      </svg>
+      {ui.pinned ? 'Pause' : 'Play'}
+    </button>
+  )
+}
+
+const hoverProps = (ui) => ({
+  onPointerEnter: (e) => e.pointerType === 'mouse' && ui.setHovered(true),
+  onPointerLeave: (e) => e.pointerType === 'mouse' && ui.setHovered(false),
+})
+
+function Mini({ children, label, stageRef, ui }) {
+  return (
+    <figure ref={stageRef} {...hoverProps(ui)} className="rounded-lg bg-panel px-3 pb-2.5 pt-3">
+      <svg viewBox={`0 0 ${W} ${H}`} className="w-full" role="img" aria-label={label}>
+        {children}
+      </svg>
+      <figcaption className="mt-1.5 flex justify-end">
+        <PlayButton ui={ui} />
+      </figcaption>
+    </figure>
   )
 }
 
 const cycle = (play, duration) =>
   play ? { duration, repeat: Infinity, repeatDelay: 0.3, ease: 'easeInOut' } : { duration: 0 }
 
-/* AgentDesk — intake → retrieval → resolution → governance */
+/* RLSandbox — context wiped every 192 tokens; only the self-written note survives */
 
-const STAGES = ['in', 'ret', 'res', 'gov']
-const SX = [24, 82, 140, 198]
-const SY = 26
+const TRACK_X = 30
+const TRACK_W = 158
+const NOTE_W = 18
 
-function AgentDeskVisual() {
-  const { ref, play } = useStage()
+function RLSandboxVisual() {
+  const { ref, play, ui } = useStage()
+  const dur = 6.5
+  const t = [0, 0.3, 0.34, 0.42, 0.75, 0.9, 1]
+
+  return (
+    <Mini stageRef={ref} ui={ui} label="A context window fills with reasoning, the model writes a short note, the context is wiped, and the next chunk resumes from the note alone.">
+      <text x={4} y={17} className="fill-[var(--faint)] font-mono" fontSize="7.5">
+        ctx
+      </text>
+      <rect x={TRACK_X} y={10} width={TRACK_W} height={9} rx={2} fill="var(--line)" />
+
+      {/* reasoning chunk: fills, gets wiped, refills after the carried note */}
+      <motion.rect
+        y={10}
+        height={9}
+        rx={2}
+        fill="var(--lilac)"
+        initial={{ x: TRACK_X, width: 0 }}
+        animate={
+          play
+            ? {
+                x: [TRACK_X, TRACK_X, TRACK_X, TRACK_X + NOTE_W + 2, TRACK_X + NOTE_W + 2, TRACK_X + NOTE_W + 2, TRACK_X + NOTE_W + 2],
+                width: [0, TRACK_W - NOTE_W - 2, TRACK_W - NOTE_W - 2, 0, TRACK_W - NOTE_W - 2, TRACK_W - NOTE_W - 2, TRACK_W - NOTE_W - 2],
+                opacity: [1, 1, 0, 0, 1, 1, 0],
+              }
+            : { x: TRACK_X + NOTE_W + 2, width: TRACK_W - NOTE_W - 2, opacity: 1 }
+        }
+        transition={play ? { duration: dur, times: t, repeat: Infinity, repeatDelay: 0.3, ease: 'easeInOut' } : { duration: 0 }}
+      />
+
+      {/* the m-token note: written at the end, carried across the wipe */}
+      <motion.rect
+        y={10}
+        width={NOTE_W}
+        height={9}
+        rx={2}
+        fill="var(--peach)"
+        initial={{ x: TRACK_X, opacity: 0 }}
+        animate={
+          play
+            ? {
+                x: [TRACK_X + TRACK_W - NOTE_W, TRACK_X + TRACK_W - NOTE_W, TRACK_X + TRACK_W - NOTE_W, TRACK_X + TRACK_W - NOTE_W, TRACK_X, TRACK_X, TRACK_X, TRACK_X],
+                opacity: [0, 0, 1, 1, 1, 1, 1, 0],
+              }
+            : { x: TRACK_X, opacity: 1 }
+        }
+        transition={
+          play
+            ? { duration: dur, times: [0, 0.24, 0.28, 0.34, 0.42, 0.75, 0.9, 1], repeat: Infinity, repeatDelay: 0.3, ease: 'easeInOut' }
+            : { duration: 0 }
+        }
+      />
+      <motion.text
+        x={TRACK_X + TRACK_W / 2}
+        y={31}
+        textAnchor="middle"
+        className="fill-[var(--rose)] font-mono"
+        fontSize="7.5"
+        initial={{ opacity: 0 }}
+        animate={play ? { opacity: [0, 0, 1, 0, 0] } : { opacity: 0 }}
+        transition={play ? { duration: dur, times: [0, 0.3, 0.34, 0.42, 1], repeat: Infinity, repeatDelay: 0.3 } : { duration: 0 }}
+      >
+        wipe ↺ keep note
+      </motion.text>
+      <text x={W - 4} y={17} textAnchor="end" className="fill-[var(--faint)] font-mono" fontSize="7.5">
+        192 tok
+      </text>
+
+      <text x={4} y={50} className="fill-[var(--faint)] font-mono" fontSize="7.5">
+        16-step acc.
+      </text>
+      <rect x={62} y={45} width={128} height={5} rx={2.5} fill="var(--line)" />
+      <motion.rect
+        x={62}
+        y={45}
+        height={5}
+        rx={2.5}
+        fill="var(--mint)"
+        initial={{ width: 0 }}
+        animate={play ? { width: [0, 0, 122.9, 122.9, 0] } : { width: 122.9 }}
+        transition={play ? { duration: dur, times: [0, 0.45, 0.75, 0.9, 1], repeat: Infinity, repeatDelay: 0.3, ease: 'easeInOut' } : { duration: 0 }}
+      />
+      <text x={W - 4} y={50} textAnchor="end" className="fill-[var(--mint)] font-mono" fontSize="8">
+        0 → 96%
+      </text>
+    </Mini>
+  )
+}
+
+/* Loopy — notes vs. compiled tools, share of 122 student failures fixed */
+
+const LOOPY_ROWS = [
+  { label: 'note', vals: [21, 31], color: 'var(--faint)' },
+  { label: 'tool', vals: [61, 59], color: 'var(--sky)' },
+]
+const LX = 34
+const LW = 150
+
+function LoopyVisual() {
+  const { ref, play, ui } = useStage()
   const dur = 5
 
   return (
-    <Mini stageRef={ref} label="A four-stage agent pipeline with a ticket flowing through intake, retrieval, resolution and governance.">
-      <line x1={SX[0]} y1={SY} x2={SX[3]} y2={SY} stroke="var(--line)" strokeWidth="1.5" />
-      <motion.line
-        x1={SX[0]}
-        y1={SY}
-        x2={SX[3]}
-        y2={SY}
-        stroke="var(--lilac)"
-        strokeWidth="1.5"
-        initial={{ pathLength: 0 }}
-        animate={play ? { pathLength: [0, 1, 1, 0] } : { pathLength: 1 }}
-        transition={cycle(play, dur)}
-      />
-
-      {SX.map((x, i) => (
-        <g key={STAGES[i]}>
-          <motion.circle
-            cx={x}
-            cy={SY}
-            r={6}
-            fill="var(--bg)"
-            stroke="var(--line-strong)"
-            strokeWidth="1.5"
-            initial={{ stroke: 'var(--line-strong)' }}
-            animate={
-              play
-                ? { stroke: ['var(--line-strong)', 'var(--lilac)', 'var(--lilac)', 'var(--line-strong)'] }
-                : { stroke: 'var(--lilac)' }
-            }
-            transition={{ ...cycle(play, dur), times: [0, 0.1 + i * 0.2, 0.85, 1] }}
-          />
-          <text x={x} y={SY + 22} textAnchor="middle" className="fill-[var(--faint)] font-mono" fontSize="8">
-            {STAGES[i]}
+    <Mini stageRef={ref} ui={ui} label="Compiled tools fixed 61% and 59% of student failures, against 21% and 31% for written notes, for the DeepSeek and Qwen teachers.">
+      {LOOPY_ROWS.map((row, r) => (
+        <g key={row.label}>
+          <text x={4} y={16 + r * 22} className="fill-[var(--muted)] font-mono" fontSize="8">
+            {row.label}
+          </text>
+          {row.vals.map((v, j) => {
+            const y = 8 + r * 22 + j * 7
+            return (
+              <g key={j}>
+                <rect x={LX} y={y} width={LW} height={4.5} rx={2.25} fill="var(--line)" />
+                <motion.rect
+                  x={LX}
+                  y={y}
+                  height={4.5}
+                  rx={2.25}
+                  fill={row.color}
+                  initial={{ width: 0 }}
+                  animate={play ? { width: [0, (v / 100) * LW, (v / 100) * LW, 0] } : { width: (v / 100) * LW }}
+                  transition={{ ...cycle(play, dur), times: [0, 0.35, 0.88, 1], delay: play ? r * 0.35 + j * 0.1 : 0 }}
+                />
+              </g>
+            )
+          })}
+          <text x={W - 4} y={16 + r * 22} textAnchor="end" className="font-mono" fill={row.color === 'var(--faint)' ? 'var(--muted)' : row.color} fontSize="8.5">
+            {row.vals[0]} / {row.vals[1]}%
           </text>
         </g>
       ))}
-
-      {/* the ticket travelling the pipeline */}
-      <motion.rect
-        width={7}
-        height={7}
-        rx={1.5}
-        fill="var(--lilac)"
-        initial={{ opacity: 0 }}
-        animate={
-          play
-            ? { x: SX.map((x) => x - 3.5), y: Array(4).fill(SY - 3.5), opacity: [0, 1, 1, 0] }
-            : { x: SX[3] - 3.5, y: SY - 3.5, opacity: 1 }
-        }
-        transition={cycle(play, dur)}
-      />
-
-      {/* governance outcome */}
-      <motion.text
-        x={W - 4}
-        y={14}
-        textAnchor="end"
-        className="fill-[var(--mint)] font-mono"
-        fontSize="8"
-        initial={{ opacity: 0 }}
-        animate={play ? { opacity: [0, 0, 1, 1, 0] } : { opacity: 1 }}
-        transition={{ ...cycle(play, dur), times: [0, 0.72, 0.8, 0.95, 1] }}
-      >
-        ≥0.6 auto-resolve
-      </motion.text>
+      <text x={4} y={58} className="fill-[var(--faint)] font-mono" fontSize="7">
+        of 122 failures fixed, DeepSeek / Qwen teacher
+      </text>
     </Mini>
   )
 }
 
 /* Aegis — concurrent adversarial probes across providers */
 
-const LANES = [14, 26, 38, 50]
+const LANES = [8, 17.5, 27, 36.5, 46, 55.5] // 6 providers
 const PROBES = 6
 
 function AegisVisual() {
-  const { ref, play } = useStage()
+  const { ref, play, ui } = useStage()
   const dur = 4.5
 
   return (
-    <Mini stageRef={ref} label="Parallel adversarial probes streaming across provider lanes into a scoring gate.">
+    <Mini stageRef={ref} ui={ui} label="Parallel adversarial probes streaming across six provider lanes into a scoring gate.">
       {LANES.map((y) => (
         <line key={y} x1={10} y1={y} x2={168} y2={y} stroke="var(--line)" strokeWidth="1" />
       ))}
@@ -150,6 +249,9 @@ function AegisVisual() {
       <text x={178} y={26} className="fill-[var(--muted)] font-mono" fontSize="8">
         judge
       </text>
+      <text x={178} y={54} className="fill-[var(--faint)] font-mono" fontSize="7.5">
+        A–F card
+      </text>
       <motion.text
         x={178}
         y={40}
@@ -165,62 +267,10 @@ function AegisVisual() {
   )
 }
 
-/* MedVision — three backbones voting into one prediction */
-
-const MODELS = ['B3', 'R50', 'D121']
-const MY = [14, 31, 48]
-
-function MedVisionVisual() {
-  const { ref, play } = useStage()
-  const dur = 5
-
-  return (
-    <Mini stageRef={ref} label="Three convolutional backbones merging into one ensemble prediction with a confidence bar.">
-      {MY.map((y, i) => (
-        <g key={MODELS[i]}>
-          <rect x={8} y={y - 6} width={30} height={12} rx={3} fill="var(--panel)" stroke="var(--line-strong)" strokeWidth="1" />
-          <text x={23} y={y + 3} textAnchor="middle" className="fill-[var(--muted)] font-mono" fontSize="7.5">
-            {MODELS[i]}
-          </text>
-          <motion.path
-            d={`M 40 ${y} C 64 ${y}, 68 31, 92 31`}
-            fill="none"
-            stroke="var(--mint)"
-            strokeWidth="1.2"
-            initial={{ pathLength: 0, opacity: 0 }}
-            animate={play ? { pathLength: [0, 1, 1, 0], opacity: [0, 0.9, 0.9, 0] } : { pathLength: 1, opacity: 0.7 }}
-            transition={{ ...cycle(play, dur), delay: play ? i * 0.25 : 0 }}
-          />
-        </g>
-      ))}
-
-      <circle cx={97} cy={31} r={5} fill="var(--mint)" />
-      <text x={110} y={22} className="fill-[var(--faint)] font-mono" fontSize="8">
-        ensemble
-      </text>
-
-      <rect x={110} y={29} width={110} height={6} rx={3} fill="var(--line)" />
-      <motion.rect
-        x={110}
-        y={29}
-        height={6}
-        rx={3}
-        fill="var(--mint)"
-        initial={{ width: 0 }}
-        animate={play ? { width: [0, 105.8, 105.8, 0] } : { width: 105.8 }}
-        transition={{ ...cycle(play, dur), times: [0, 0.55, 0.9, 1] }}
-      />
-      <text x={110} y={48} className="fill-[var(--mint)] font-mono" fontSize="8.5">
-        96.22% · &lt;2s
-      </text>
-    </Mini>
-  )
-}
-
 const REGISTRY = {
-  AgentDesk: AgentDeskVisual,
+  RLSandbox: RLSandboxVisual,
+  Loopy: LoopyVisual,
   Aegis: AegisVisual,
-  MedVision: MedVisionVisual,
 }
 
 export default function ProjectVisual({ name }) {

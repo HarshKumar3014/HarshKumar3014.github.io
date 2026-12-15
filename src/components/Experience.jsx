@@ -1,60 +1,70 @@
-import { motion } from 'framer-motion'
-import { Section, Reveal } from './Section'
+import { Section, Glass, CardLabel } from './Section'
 import { timeline, awards } from '../data'
 
-export default function Experience() {
+function Entry({ item }) {
   return (
-    <Section id="experience" title="Experience & Education">
-      <div className="relative">
-        {/* spine */}
-        <motion.div
-          initial={{ scaleY: 0 }}
-          whileInView={{ scaleY: 1 }}
-          viewport={{ once: true, margin: '-80px' }}
-          transition={{ duration: 1.1, ease: [0.22, 0.61, 0.36, 1] }}
-          className="absolute left-[3.5px] top-2 h-[calc(100%-1rem)] w-px origin-top bg-line sm:left-[139px]"
-          aria-hidden="true"
-        />
-
-        <ol className="space-y-7">
-          {timeline.map((item, i) => (
-            <Reveal key={item.title} delay={i * 0.05} as="li">
-              <div className="relative grid gap-1 pl-7 sm:grid-cols-[124px_1fr] sm:gap-8 sm:pl-0">
-                <p className="eyebrow sm:pt-1 sm:text-right">{item.period}</p>
-
-                <span
-                  className={`absolute left-0 top-[6px] h-2 w-2 rounded-full ring-4 ring-bg sm:left-[136px] ${
-                    item.kind === 'education' ? 'bg-lilac' : 'bg-mint'
-                  }`}
-                  aria-hidden="true"
-                />
-
-                <div className="sm:pl-7">
-                  <h3 className="font-display text-[16px] font-medium leading-snug text-ink">
-                    {item.title}
-                  </h3>
-                  <p className="text-[13.5px] text-muted">{item.org}</p>
-                  <p className="mt-1.5 text-[14px] leading-[1.68] text-ink-soft">{item.detail}</p>
-                </div>
-              </div>
-            </Reveal>
+    <li className="relative pl-6">
+      <span
+        className={`absolute left-0 top-[7px] h-2.5 w-2.5 rounded-full ring-4 ring-[var(--glass-strong)] ${
+          item.kind === 'education' ? 'bg-lilac' : 'bg-mint'
+        }`}
+        aria-hidden="true"
+      />
+      <p className="font-mono text-[11.5px] text-muted">{item.period}</p>
+      <h3 className="mt-1 font-display text-[19px] font-[650] leading-snug tracking-[-0.01em] text-ink">{item.title}</h3>
+      <p className="text-[14px] text-muted">{item.org}</p>
+      {item.detail && <p className="mt-2 text-[15px] leading-[1.65] text-ink-soft">{item.detail}</p>}
+      {item.points && (
+        <ul className="mt-2.5 space-y-2">
+          {item.points.map((pt) => (
+            <li key={pt} className="text-[15px] leading-[1.62] text-ink-soft">
+              {pt}
+            </li>
           ))}
-        </ol>
-      </div>
+        </ul>
+      )}
+    </li>
+  )
+}
 
-      <Reveal delay={0.1} className="mt-8 border-t border-line pt-5">
-        <div className="grid gap-2 sm:grid-cols-[124px_1fr] sm:gap-8">
-          <p className="eyebrow sm:pt-0.5 sm:text-right">Awards</p>
-          <ul className="space-y-1.5 sm:pl-7">
-            {awards.map((a) => (
-              <li key={a} className="text-[14px] text-ink-soft">
-                <span className="mr-2 text-faint">—</span>
-                {a}
-              </li>
-            ))}
-          </ul>
-        </div>
-      </Reveal>
+function Timeline({ items }) {
+  return (
+    <ol className="relative space-y-8 before:absolute before:bottom-2 before:left-[4.5px] before:top-2 before:w-px before:bg-line-strong">
+      {items.map((item) => (
+        <Entry key={`${item.org}-${item.period}`} item={item} />
+      ))}
+    </ol>
+  )
+}
+
+export default function Experience() {
+  const work = timeline.filter((t) => t.kind === 'work')
+  const school = timeline.filter((t) => t.kind === 'education')
+
+  return (
+    <Section id="experience" title="Experience">
+      <div className="grid gap-4 lg:grid-cols-12">
+        <Glass className="p-7 sm:p-8 lg:col-span-7">
+          <CardLabel>Industry</CardLabel>
+          <Timeline items={work} />
+        </Glass>
+        <Glass className="flex flex-col p-7 sm:p-8 lg:col-span-5">
+          <CardLabel>Education</CardLabel>
+          <Timeline items={school} />
+          {awards.length > 0 && (
+            <div className="mt-auto pt-8">
+              <CardLabel>Awards</CardLabel>
+              <ul className="space-y-1">
+                {awards.map((a) => (
+                  <li key={a} className="text-[15px] text-ink-soft">
+                    {a}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+        </Glass>
+      </div>
     </Section>
   )
 }

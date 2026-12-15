@@ -1,95 +1,84 @@
 import { useEffect, useState } from 'react'
-import { motion } from 'framer-motion'
-import { Moon, Sun } from 'lucide-react'
+import { Moon, Search, Sun } from 'lucide-react'
 import { useTheme } from '../useTheme'
+import { openPalette } from '../nav'
 
 const links = [
   { label: 'Research', href: '#research' },
-  { label: 'Experience', href: '#experience' },
-  { label: 'Projects', href: '#projects' },
-  { label: 'Contact', href: '#contact' },
+  { label: 'Projects', href: '#projects', hide: 'hidden sm:block' },
+  { label: 'Experience', href: '#experience', hide: 'hidden md:block' },
+  { label: 'Contact', href: '#contact', hide: 'hidden md:block' },
 ]
 
 export default function Nav() {
   const { theme, toggle } = useTheme()
-  const [stuck, setStuck] = useState(false)
   const [active, setActive] = useState('')
+  const [mac] = useState(
+    () => typeof navigator === 'undefined' || /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent),
+  )
 
   useEffect(() => {
-    const onScroll = () => setStuck(window.scrollY > 120)
-    onScroll()
-    window.addEventListener('scroll', onScroll, { passive: true })
-    return () => window.removeEventListener('scroll', onScroll)
-  }, [])
-
-  useEffect(() => {
-    const sections = links
-      .map((l) => document.querySelector(l.href))
-      .filter(Boolean)
+    // #top is watched too, so the highlight clears when you scroll back up
+    const sections = ['#top', ...links.map((l) => l.href)].map((h) => document.querySelector(h)).filter(Boolean)
     const observer = new IntersectionObserver(
       (entries) => {
         const visible = entries
           .filter((e) => e.isIntersecting)
           .sort((a, b) => a.boundingClientRect.top - b.boundingClientRect.top)[0]
-        if (visible) setActive(`#${visible.target.id}`)
+        if (visible) setActive(visible.target.id === 'top' ? '' : `#${visible.target.id}`)
       },
-      { rootMargin: '-20% 0px -70% 0px' },
+      { rootMargin: '-25% 0px -65% 0px' },
     )
     sections.forEach((s) => observer.observe(s))
     return () => observer.disconnect()
   }, [])
 
   return (
-    <header
-      className={`sticky top-0 z-50 transition-colors duration-300 ${
-        stuck ? 'border-b border-line bg-bg/85 backdrop-blur-md' : 'border-b border-transparent'
-      }`}
-    >
-      <nav className="mx-auto flex max-w-4xl items-center justify-between gap-4 px-6 py-3.5">
-        <a
-          href="#top"
-          className={`font-display text-sm font-medium tracking-tight text-ink transition-opacity duration-300 ${
-            stuck ? 'opacity-100' : 'pointer-events-none opacity-0'
-          }`}
-        >
+    <header className="fixed inset-x-0 top-3 z-50 px-3 sm:top-4 sm:px-6">
+      <nav className="glass mx-auto flex max-w-[1152px] items-center justify-between gap-3 !rounded-full py-2 pl-5 pr-2">
+        <a href="#top" className="flex shrink-0 items-center gap-2 whitespace-nowrap font-display text-[16px] font-[700] tracking-[-0.02em] text-ink">
+          <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true">
+            <line x1="4" y1="13" x2="9" y2="4" stroke="var(--lilac)" strokeWidth="1.4" />
+            <line x1="9" y1="4" x2="14" y2="12" stroke="var(--rose)" strokeWidth="1.4" />
+            <line x1="4" y1="13" x2="14" y2="12" stroke="var(--sky)" strokeWidth="1.4" />
+            <circle cx="4" cy="13" r="2.2" fill="var(--sky)" />
+            <circle cx="9" cy="4" r="2.2" fill="var(--lilac)" />
+            <circle cx="14" cy="12" r="2.2" fill="var(--amber)" />
+          </svg>
           Harsh Kumar
         </a>
 
-        <div className="flex items-center gap-1 sm:gap-2">
-          <ul className="flex items-center gap-1 sm:gap-2">
+        <div className="flex items-center gap-1">
+          <ul className="flex items-center">
             {links.map((l) => (
-              <li key={l.href}>
+              <li key={l.href} className={l.hide}>
                 <a
                   href={l.href}
-                  className="relative block rounded-full px-2.5 py-1.5 text-[13px] text-muted transition-colors hover:text-ink sm:px-3"
+                  aria-current={active === l.href ? 'true' : undefined}
+                  className={`block rounded-full px-3 py-1.5 text-[14px] transition-colors ${
+                    active === l.href ? 'bg-lilac-soft text-ink' : 'text-muted hover:text-ink'
+                  }`}
                 >
-                  {active === l.href && (
-                    <motion.span
-                      layoutId="nav-pill"
-                      className="absolute inset-0 rounded-full bg-lilac-soft"
-                      transition={{ type: 'spring', stiffness: 420, damping: 34 }}
-                    />
-                  )}
-                  <span className={`relative ${active === l.href ? 'text-ink' : ''}`}>{l.label}</span>
+                  {l.label}
                 </a>
               </li>
             ))}
           </ul>
 
           <button
+            onClick={openPalette}
+            aria-label="Open the jump menu"
+            className="ml-1 inline-flex items-center gap-2 rounded-full border border-line-strong bg-panel py-1.5 pl-2.5 pr-2 text-[13px] text-muted transition-colors hover:border-lilac hover:text-ink"
+          >
+            <Search size={13} />
+            <span className="kbd hidden h-[18px] sm:inline-flex">{mac ? '⌘K' : 'Ctrl K'}</span>
+          </button>
+          <button
             onClick={toggle}
             aria-label={`Switch to ${theme === 'dark' ? 'light' : 'dark'} theme`}
-            className="ml-1 rounded-full border border-line p-1.5 text-muted transition-colors hover:border-line-strong hover:text-ink"
+            className="grid h-8 w-8 place-items-center rounded-full border border-line-strong bg-panel text-muted transition-colors hover:border-lilac hover:text-ink"
           >
-            <motion.span
-              key={theme}
-              initial={{ rotate: -90, opacity: 0 }}
-              animate={{ rotate: 0, opacity: 1 }}
-              transition={{ duration: 0.3 }}
-              className="block"
-            >
-              {theme === 'dark' ? <Sun size={14} /> : <Moon size={14} />}
-            </motion.span>
+            {theme === 'dark' ? <Sun size={14} /> : <Moon size={14} />}
           </button>
         </div>
       </nav>

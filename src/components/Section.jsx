@@ -1,36 +1,34 @@
-import { motion } from 'framer-motion'
-
-export function SectionHeading({ title, note }) {
+/** Frosted card; tracks the pointer so its spotlight follows the cursor. */
+export function Glass({ as: Tag = 'div', className = '', style, children, ...rest }) {
+  const onPointerMove = (e) => {
+    const r = e.currentTarget.getBoundingClientRect()
+    e.currentTarget.style.setProperty('--mx', `${e.clientX - r.left}px`)
+    e.currentTarget.style.setProperty('--my', `${e.clientY - r.top}px`)
+  }
   return (
-    <Reveal className="mb-6 flex items-baseline justify-between gap-4 border-b border-line pb-3">
-      <h2 className="font-display text-sm font-medium tracking-[0.18em] uppercase text-ink">
-        {title}
-      </h2>
-      {note && <span className="eyebrow shrink-0">{note}</span>}
-    </Reveal>
-  )
-}
-
-export function Reveal({ children, delay = 0, className = '', as = 'div' }) {
-  const Tag = motion[as] ?? motion.div
-  return (
-    <Tag
-      initial={{ opacity: 0, y: 14 }}
-      whileInView={{ opacity: 1, y: 0 }}
-      viewport={{ once: true, margin: '-60px' }}
-      transition={{ duration: 0.55, delay, ease: [0.22, 0.61, 0.36, 1] }}
-      className={className}
-    >
+    <Tag onPointerMove={onPointerMove} className={`glass ${className}`} style={style} {...rest}>
       {children}
     </Tag>
   )
 }
 
-export function Section({ id, title, note, children, className = '' }) {
+export function Section({ id, title, right, intro, children, className = '' }) {
   return (
-    <section id={id} className={`scroll-mt-20 py-12 ${className}`}>
-      <SectionHeading title={title} note={note} />
+    <section id={id} className={`scroll-mt-28 pt-24 sm:pt-32 ${className}`}>
+      <div className="mb-8 flex flex-wrap items-end justify-between gap-x-8 gap-y-4">
+        <div>
+          <h2 className="font-display text-[clamp(34px,4.6vw,52px)] font-[700] leading-[0.98] tracking-[-0.03em] text-ink">
+            {title}
+          </h2>
+          {intro && <p className="mt-4 max-w-[68ch] text-[16.5px] leading-[1.65] text-ink-soft">{intro}</p>}
+        </div>
+        {right}
+      </div>
       {children}
     </section>
   )
+}
+
+export function CardLabel({ children }) {
+  return <p className="mb-4 font-mono text-[11.5px] text-muted">{children}</p>
 }
